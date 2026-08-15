@@ -14,7 +14,9 @@ Status: implemented
 
 可信中继和每次候选运行使用独立容器。中继接收 root 持有的 Ark API Key，并连接 Coding Plan Responses API。候选版本不获得模型凭据、宿主挂载、Docker socket、公网或云 metadata 访问权限，只连接包含中继的 Docker internal 网络。
 
-候选容器使用只读根文件系统、非 root UID、空 Linux capabilities、`no-new-privileges` 以及 CPU、内存和 PID 限制。控制器将每个候选容器视为一次性资源，并且只接受从虚机返回且经过审阅的结果。
+候选容器使用只读根文件系统、非 root UID、空 Linux capabilities、`no-new-privileges`，以及 CPU、内存、PID、执行时间、源码大小和输出大小限制。控制器将每个候选容器视为一次性资源，并且只接受从虚机返回且经过审阅的结果。
+
+可信本地控制器拥有隐藏测试，并在全新的远程容器中评测每个用例。模型只收到任务、当前最佳源码、聚合分数和失败类别计数。只有正常退出且严格提高隐藏分数的候选版本才会替换当前最佳版本；其他所有结果都保留原最佳版本。可信中继固定最小思考强度，使模型输出保持有界并包含候选源码，而不是把全部输出预算消耗在思考阶段。
 
 ## Alternatives considered
 

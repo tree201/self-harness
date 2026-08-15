@@ -1,0 +1,29 @@
+[
+  {
+    "round": 0,
+    "accepted": true,
+    "evaluation": {
+      "score": 3,
+      "total": 10,
+      "status": "ok",
+      "failure_categories": {
+        "basic": 2,
+        "punctuation": 2,
+        "unicode": 2,
+        "non-string": 1
+      }
+    },
+    "candidate_file": "candidate-0.py"
+  },
+  {
+    "round": 1,
+    "accepted": true,
+    "evaluation": {
+      "score": 10,
+      "total": 10,
+      "status": "ok",
+      "failure_categories": {}
+    },
+    "candidate_file": "candidate-1.py"
+  }
+]

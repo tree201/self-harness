@@ -14,7 +14,9 @@ The self-iteration lab runs candidates on a dedicated disposable cloud VM. The V
 
 A trusted relay and each candidate run in separate containers. The relay receives a root-owned Ark API Key and connects to the Coding Plan Responses API. Candidates receive no model credential, host mount, Docker socket, public network, or cloud metadata access. They connect only to a Docker internal network that contains the relay.
 
-Candidate containers use a read-only root filesystem, a non-root UID, no Linux capabilities, `no-new-privileges`, and CPU, memory, and PID limits. The controller treats every candidate container as disposable and accepts only reviewed results from the VM.
+Candidate containers use a read-only root filesystem, a non-root UID, no Linux capabilities, `no-new-privileges`, and CPU, memory, PID, wall-clock, source-size, and output-size limits. The controller treats every candidate container as disposable and accepts only reviewed results from the VM.
+
+The trusted local controller owns hidden tests and evaluates each case in a fresh remote container. The model receives only the task, current best source, aggregate score, and failure category counts. A candidate replaces the current best only when it exits normally and strictly improves the hidden score; every other outcome preserves the previous best. The trusted relay fixes minimal reasoning effort so model output remains bounded and includes candidate source rather than consuming the output budget entirely as reasoning.
 
 ## Alternatives considered
 

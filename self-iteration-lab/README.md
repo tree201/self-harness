@@ -39,8 +39,22 @@ The script builds and verifies these restrictions:
 - Only the trusted relay receives the Ark API Key. The relay fixes the Coding Plan Responses API, default model, request body size, output token limit, and concurrency limit.
 - The one-shot candidate probe is removed after execution. The trusted relay remains available for later candidate runs.
 
+## Multi-round evolution controller
+
+```sh
+cd self-iteration-lab
+npm run verify:evolution
+npm run evolve -- --rounds 5
+```
+
+The trusted local controller owns the current best candidate, hidden tests, scores, acceptance decisions, and the trajectory. The model receives only the task, current best source, aggregate score, and failure category counts. Hidden inputs and expected outputs never enter the model prompt.
+
+Each hidden case runs in a fresh remote container with no network, a read-only candidate source mount, a non-root UID, no capabilities, and CPU, memory, PID, wall-clock, source-size, and output-size limits. A candidate is accepted only when it exits normally and strictly improves the hidden score. Equal scores, regressions, crashes, timeouts, malformed model responses, and generation failures preserve the previous best candidate.
+
+`evolution/verify_controller.py` deterministically verifies improvement acceptance, equal-score rejection, regression rejection, crash isolation, timeout isolation, aggregate-only feedback, persistence, and final convergence. The recorded Ark run in `evolution/runs/latest/trajectory.json` improves from `3/10` to `10/10` in the first generated round and stops at full score.
+
 ## Security scope
 
 The dedicated cloud VM is the primary boundary protecting the macOS host. Docker adds restrictions inside that VM. An ordinary container is not treated as an independent boundary against kernel escape.
 
-This experiment does not automatically reinstall or destroy the cloud VM, restrict the trusted relay's own outbound access beyond its application behavior, or provide disk quotas, spending budgets, request auditing, or a candidate upload protocol. The self-iteration controller must add those controls before unattended candidate execution and may retrieve only reviewed diffs or evaluation results.
+This experiment does not automatically reinstall or destroy the cloud VM, restrict the trusted relay's own outbound access beyond its application behavior, or provide disk quotas, spending budgets, request auditing, or a general candidate upload protocol. The benchmark proves the controller mechanism on a small Python function; it does not establish that self-evolution improves Cordis plugins or real projects. Only reviewed diffs or evaluation results may leave the VM.

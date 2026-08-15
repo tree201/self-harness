@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "deploy:tc": "bash ./sandbox/deploy-tc.sh",
-    "verify": "node ./verify.mjs"
+    "evolve": "python3 ./evolution/controller.py",
+    "verify": "node ./verify.mjs",
+    "verify:evolution": "python3 ./evolution/verify_controller.py"
   }
 }

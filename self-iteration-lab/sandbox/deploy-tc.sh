@@ -7,7 +7,9 @@ remote_dir='/opt/self-iteration-sandbox'
 
 ssh -o BatchMode=yes "$target" "sudo -n install -d -o ubuntu -g ubuntu -m 755 '$remote_dir'"
 COPYFILE_DISABLE=1 tar -C "$script_dir" -cf - \
-  relay.py relay.Dockerfile candidate-probe.py candidate.Dockerfile \
+  relay.py relay.Dockerfile relay-client.py relay-client.Dockerfile \
+  candidate-probe.py candidate.Dockerfile candidate-runtime.py runtime.Dockerfile \
+  run-candidate-case.py \
   | ssh -o BatchMode=yes "$target" "tar -C '$remote_dir' -xf -"
 
 ssh -o BatchMode=yes "$target" "REMOTE_DIR='$remote_dir' sudo -n --preserve-env=REMOTE_DIR bash -s" <<'REMOTE'
@@ -23,15 +25,19 @@ cleanup_candidate() {
 }
 trap cleanup_candidate EXIT
 
+docker build --tag self-iteration-relay:local --file "$REMOTE_DIR/relay.Dockerfile" "$REMOTE_DIR"
+docker build --tag self-iteration-relay-client:local --file "$REMOTE_DIR/relay-client.Dockerfile" "$REMOTE_DIR"
+docker build --tag self-iteration-candidate:local --file "$REMOTE_DIR/candidate.Dockerfile" "$REMOTE_DIR"
+docker build --tag self-iteration-runtime:local --file "$REMOTE_DIR/runtime.Dockerfile" "$REMOTE_DIR"
+install -d -o root -g root -m 755 /usr/local/libexec
+install -o root -g root -m 755 "$REMOTE_DIR/run-candidate-case.py" /usr/local/libexec/self-iteration-run-case
+
 for container in "$candidate_container" "$relay_container"; do
   docker rm --force "$container" >/dev/null 2>&1 || true
 done
 for network in "$internal_network" "$egress_network"; do
   docker network rm "$network" >/dev/null 2>&1 || true
 done
-
-docker build --tag self-iteration-relay:local --file "$REMOTE_DIR/relay.Dockerfile" "$REMOTE_DIR"
-docker build --tag self-iteration-candidate:local --file "$REMOTE_DIR/candidate.Dockerfile" "$REMOTE_DIR"
 
 docker network create --internal "$internal_network" >/dev/null
 docker network create "$egress_network" >/dev/null

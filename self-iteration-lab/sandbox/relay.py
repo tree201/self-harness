@@ -51,6 +51,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             "model": MODEL,
             "input": payload["input"],
             "max_output_tokens": min(max_output_tokens, MAX_OUTPUT_TOKENS),
+            "reasoning": {"effort": "minimal"},
         }
         if "instructions" in payload:
             request_payload["instructions"] = payload["instructions"]
