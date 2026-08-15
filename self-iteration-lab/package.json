@@ -1,0 +1,9 @@
+{
+  "name": "self-iteration-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:tc": "bash ./sandbox/deploy-tc.sh",
+    "verify": "node ./verify.mjs"
+  }
+}
