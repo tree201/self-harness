@@ -58,8 +58,11 @@ Each hidden case runs in a fresh remote container with no network, a read-only c
 ```sh
 cd self-iteration-lab
 npm run verify:personal
-npm run assistant -- "<task>"
+npm run verify:terminal
+npm run chat
 ```
+
+`chat` starts a minimal terminal conversation that keeps one Agent Session until `/exit`, `/quit`, or Ctrl-D. It uses Node's built-in readline support and adds no web server, UI framework, or dependency. The one-shot `npm run assistant -- "<task>"` entry remains available, and both entries share the same persistent evolution state.
 
 The opt-in controller adds four tools to the headless Agent:
 

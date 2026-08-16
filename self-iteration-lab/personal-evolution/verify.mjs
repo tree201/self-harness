@@ -125,6 +125,10 @@ try {
   )
 
   const failed = await controller.propose(human, 'plugin-2', 'pkg-2')
+  assert.throws(
+    () => controller.screen(failed.id, screening({ successfulTrials: -1 })),
+    /successful trial count must be a non-negative integer/,
+  )
   const failedVerdict = await controller.screen(failed.id, screening({ beneficial: false }))
   assert.equal(failedVerdict.status, 'rejected')
   assert.equal(failedVerdict.decisionSource, 'agent')

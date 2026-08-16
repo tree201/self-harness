@@ -58,8 +58,11 @@ npm run evolve -- --rounds 5
 ```sh
 cd self-iteration-lab
 npm run verify:personal
-npm run assistant -- "<task>"
+npm run verify:terminal
+npm run chat
 ```
+
+`chat` 启动一个最小终端对话，并在输入 `/exit`、`/quit` 或 Ctrl-D 前持续使用同一个 Agent Session。它只使用 Node 内置的 readline，不引入 Web 服务器、UI 框架或新依赖。一次性入口 `npm run assistant -- "<task>"` 仍可使用，两个入口共用同一份持久进化状态。
 
 这个可选控制器为 headless Agent 增加四个工具：
 

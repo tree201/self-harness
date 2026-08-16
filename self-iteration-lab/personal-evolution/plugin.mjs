@@ -197,6 +197,12 @@ export class PersonalEvolutionController {
   }
 
   screen(candidateId, report) {
+    if (!Number.isSafeInteger(report.successfulTrials) || report.successfulTrials < 0) {
+      throw new Error('successful trial count must be a non-negative integer')
+    }
+    if (!Number.isSafeInteger(report.failedTrials) || report.failedTrials < 0) {
+      throw new Error('failed trial count must be a non-negative integer')
+    }
     return this.enqueue(async (state) => {
       const candidate = state.candidates.find(item => item.id === candidateId)
       if (candidate === undefined) throw new Error(`unknown evolution candidate ${candidateId}`)
@@ -364,8 +370,8 @@ export function apply(ctx, config = {}) {
     description: 'Submit structured trial evidence for one candidate. The controller applies fixed hard checks and source-risk detection: failed checks are rejected, safe low-risk candidates are accepted, and all other passing candidates are recommended for user review.',
     parameters: {
       candidate_id: { type: 'string', required: true, description: 'Exact trial candidate ID.' },
-      successful_trials: { type: 'integer', required: true, minimum: 0 },
-      failed_trials: { type: 'integer', required: true, minimum: 0 },
+      successful_trials: { type: 'integer', required: true },
+      failed_trials: { type: 'integer', required: true },
       functional: { type: 'boolean', required: true },
       beneficial: { type: 'boolean', required: true },
       novel: { type: 'boolean', required: true },

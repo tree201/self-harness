@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "assistant": "pnpm --dir .. dsh --profile headless --patch ./self-iteration-lab/personal-evolution.cordis.yml",
+    "assistant": "node ./terminal-chat/launch.mjs --one-shot --",
+    "chat": "node ./terminal-chat/launch.mjs",
     "deploy:tc": "bash ./sandbox/deploy-tc.sh",
     "evolve": "python3 ./evolution/controller.py",
     "verify": "node ./verify.mjs",
     "verify:evolution": "python3 ./evolution/verify_controller.py",
-    "verify:personal": "pnpm exec tsx ./personal-evolution/verify.mjs"
+    "verify:personal": "pnpm exec tsx ./personal-evolution/verify.mjs",
+    "verify:terminal": "pnpm exec tsx ./terminal-chat/verify.mjs"
   }
 }
