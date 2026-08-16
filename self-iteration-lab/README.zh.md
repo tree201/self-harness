@@ -53,6 +53,24 @@ npm run evolve -- --rounds 5
 
 `evolution/verify_controller.py` 确定性验证提升接受、同分拒绝、退化拒绝、崩溃隔离、超时隔离、仅聚合反馈、持久化和最终收敛。`evolution/runs/latest/trajectory.json` 记录的 Ark 运行在首个生成轮次从 `3/10` 提升到 `10/10`，并在满分时停止。
 
+## 个人进化控制器
+
+```sh
+cd self-iteration-lab
+npm run verify:personal
+npm run assistant -- "<task>"
+```
+
+这个可选控制器为 headless Agent 增加三个工具：
+
+- `evolution_list` 读取试用中、已接受和已拒绝的候选。
+- `evolution_propose` 将当前正在运行的纯 Host 动态 Cordis Package 登记为试用候选。
+- `evolution_decide` 只允许在当前顶层用户消息包含完整命令行时接受或拒绝，例如 `接受 evo-2` 或 `拒绝 evo-2`。
+
+控制器将用户写出的准确命令记录为裁决原因，模型不能提供或改写它。已接受源码保存在 `self-iteration-lab/.self-iteration/personal-evolution.json`，进程重启后会在下一次模型步骤前恢复。拒绝候选时，如果对应动态 Plugin 仍在当前进程中，控制器会停止并删除它。源码哈希继续保留在历史中，因此同一个被拒绝的实现不能再次提交。
+
+首版不晋升 Client 代码，不修改 Agent Preset，不自动给候选打分，也不会从普通消息反馈中推断裁决。模型负责创造候选，Cordis 负责运行时生灭，只有用户可以决定哪些候选跨重启保留。
+
 ## 安全范围
 
 专用云虚机是保护 macOS 宿主的主要隔离边界，Docker 是虚机内的附加限制。普通容器不被视为抵御内核逃逸的独立安全边界。

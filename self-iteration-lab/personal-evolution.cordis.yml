@@ -1,0 +1,13 @@
+# Opt-in personal evolution controller. Accepted Host-only dynamic Packages are
+# restored from durable local state before the root Agent's first model step.
+
+- insert:
+    - id: cordis-host-runner
+      name: '@deepseek-ai/dsh-cordis-host-runner'
+    - id: tool-cordis
+      name: '@deepseek-ai/dsh-tool-cordis'
+    - id: personal-evolution
+      name: './personal-evolution/plugin.mjs'
+      inject: [agents, dynamicCordisRunner, systemPrompt, tools]
+      config:
+        stateFile: './self-iteration-lab/.self-iteration/personal-evolution.json'

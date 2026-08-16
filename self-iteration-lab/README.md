@@ -53,6 +53,24 @@ Each hidden case runs in a fresh remote container with no network, a read-only c
 
 `evolution/verify_controller.py` deterministically verifies improvement acceptance, equal-score rejection, regression rejection, crash isolation, timeout isolation, aggregate-only feedback, persistence, and final convergence. The recorded Ark run in `evolution/runs/latest/trajectory.json` improves from `3/10` to `10/10` in the first generated round and stops at full score.
 
+## Personal evolution controller
+
+```sh
+cd self-iteration-lab
+npm run verify:personal
+npm run assistant -- "<task>"
+```
+
+The opt-in controller adds three tools to the headless Agent:
+
+- `evolution_list` reads trial, accepted, and rejected candidates.
+- `evolution_propose` records the currently running Host-only dynamic Cordis Package as a trial.
+- `evolution_decide` accepts or rejects a trial only when the current direct top-level user message contains a complete command line such as `accept evo-2` or `reject evo-2`.
+
+The controller records that exact user-authored command as the verdict reason; the model cannot provide or rewrite it. Accepted source is stored in `self-iteration-lab/.self-iteration/personal-evolution.json` and restored before the next model step after a process restart. Rejection stops and removes the current dynamic Plugin when it still exists. The source hash remains in history, so the same rejected implementation cannot be proposed again.
+
+The first version does not promote Client code, edit an Agent Preset, score candidates automatically, or infer a verdict from passive message feedback. The model creates candidates, Cordis controls their runtime lifecycle, and the user alone decides which candidates persist.
+
 ## Security scope
 
 The dedicated cloud VM is the primary boundary protecting the macOS host. Docker adds restrictions inside that VM. An ordinary container is not treated as an independent boundary against kernel escape.

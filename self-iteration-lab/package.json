@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "assistant": "pnpm --dir .. dsh --profile headless --patch ./self-iteration-lab/personal-evolution.cordis.yml",
     "deploy:tc": "bash ./sandbox/deploy-tc.sh",
     "evolve": "python3 ./evolution/controller.py",
     "verify": "node ./verify.mjs",
-    "verify:evolution": "python3 ./evolution/verify_controller.py"
+    "verify:evolution": "python3 ./evolution/verify_controller.py",
+    "verify:personal": "pnpm exec tsx ./personal-evolution/verify.mjs"
   }
 }
