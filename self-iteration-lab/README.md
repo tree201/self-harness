@@ -61,15 +61,18 @@ npm run verify:personal
 npm run assistant -- "<task>"
 ```
 
-The opt-in controller adds three tools to the headless Agent:
+The opt-in controller adds four tools to the headless Agent:
 
-- `evolution_list` reads trial, accepted, and rejected candidates.
+- `evolution_list` reads trial, recommended, accepted, and rejected candidates.
 - `evolution_propose` records the currently running Host-only dynamic Cordis Package as a trial.
-- `evolution_decide` accepts or rejects a trial only when the current direct top-level user message contains a complete command line such as `accept evo-2` or `reject evo-2`.
+- `evolution_screen` submits structured trial evidence for automatic filtering.
+- `evolution_decide` lets the user accept or reject a trial or recommendation with a complete command line such as `accept evo-2` or `reject evo-2`.
 
-The controller records that exact user-authored command as the verdict reason; the model cannot provide or rewrite it. Accepted source is stored in `self-iteration-lab/.self-iteration/personal-evolution.json` and restored before the next model step after a process restart. Rejection stops and removes the current dynamic Plugin when it still exists. The source hash remains in history, so the same rejected implementation cannot be proposed again.
+Screening checks function, benefit, novelty, reversibility, failures, successful trial count, side effects, declared risk, and source indicators for filesystem, network, process, credential, or dynamic-code access. Insufficient evidence keeps the candidate under observation. A failed hard check rejects it automatically. A candidate is accepted automatically only after at least three successful trials when it is declared low risk, has no side effects, and has no source risk indicator. Every other passing candidate is recommended to the user.
 
-The first version does not promote Client code, edit an Agent Preset, score candidates automatically, or infer a verdict from passive message feedback. The model creates candidates, Cordis controls their runtime lifecycle, and the user alone decides which candidates persist.
+The controller records an exact user-authored verdict command when manual review is required. Accepted source is stored in `self-iteration-lab/.self-iteration/personal-evolution.json` and restored before the next model step after a process restart. Rejection stops and removes the current dynamic Plugin when it still exists. The source hash remains in history, so the same rejected implementation cannot be proposed again. State format version `1` rejects files written by the earlier controller rather than guessing their meaning.
+
+The first version does not promote Client code, edit an Agent Preset, infer a verdict from passive message feedback, or independently verify the Agent's claimed trial evidence. Source-risk matching is a conservative routing check, not a security analysis. The model creates and screens candidates, Cordis controls their runtime lifecycle, and the user reviews the remaining risk.
 
 ## Security scope
 

@@ -11,3 +11,4 @@
       inject: [agents, dynamicCordisRunner, systemPrompt, tools]
       config:
         stateFile: './self-iteration-lab/.self-iteration/personal-evolution.json'
+        minimumSuccessfulTrials: 3

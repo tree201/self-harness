@@ -26,22 +26,32 @@ function context(agent) {
   const removed = []
   const packages = new Map([
     ['plugin-1/pkg-1', {
-      pluginId: 'plugin-1',
-      packageId: 'pkg-1',
-      name: 'Fast lookup',
-      purpose: 'Reduce repeated lookup work.',
-      code: { host: 'return { name: "fast-lookup", apply() {} }' },
+      name: 'Rejected by user',
+      purpose: 'Exercise explicit user rejection.',
+      code: { host: 'return { name: "rejected-by-user", apply() {} }' },
       currentPackageId: 'pkg-1',
       activeRun: { pluginRunId: 'run-1', packageId: 'pkg-1' },
     }],
     ['plugin-2/pkg-2', {
-      pluginId: 'plugin-2',
-      packageId: 'pkg-2',
-      name: 'Accepted helper',
-      purpose: 'Keep an accepted behavior.',
-      code: { host: 'return { name: "accepted-helper", apply() {} }' },
+      name: 'Failed screening',
+      purpose: 'Exercise automatic rejection.',
+      code: { host: 'return { name: "failed-screening", apply() {} }' },
       currentPackageId: 'pkg-2',
       activeRun: { pluginRunId: 'run-2', packageId: 'pkg-2' },
+    }],
+    ['plugin-3/pkg-3', {
+      name: 'Safe helper',
+      purpose: 'Exercise automatic acceptance.',
+      code: { host: 'return { name: "safe-helper", apply() {} }' },
+      currentPackageId: 'pkg-3',
+      activeRun: { pluginRunId: 'run-3', packageId: 'pkg-3' },
+    }],
+    ['plugin-4/pkg-4', {
+      name: 'Filesystem helper',
+      purpose: 'Exercise mandatory user review.',
+      code: { host: 'const fs = await import("node:fs/promises"); return { name: "filesystem-helper", apply() { void fs } }' },
+      currentPackageId: 'pkg-4',
+      activeRun: { pluginRunId: 'run-4', packageId: 'pkg-4' },
     }],
   ])
   let next = 10
@@ -54,7 +64,7 @@ function context(agent) {
       inspectPackage(_agent, pluginId, packageId) {
         const value = packages.get(`${pluginId}/${packageId}`)
         if (value === undefined) throw new Error('missing fixture package')
-        return value
+        return { pluginId, packageId, ...value }
       },
       define(request) {
         definitions.push(request)
@@ -72,62 +82,94 @@ function context(agent) {
   }
 }
 
+function screening(overrides = {}) {
+  return {
+    successfulTrials: 3,
+    failedTrials: 0,
+    functional: true,
+    beneficial: true,
+    novel: true,
+    reversible: true,
+    sideEffects: 'none',
+    declaredRisk: 'low',
+    evidence: 'Three real tasks completed with fewer repeated steps.',
+    ...overrides,
+  }
+}
+
 const directory = await mkdtemp(join(tmpdir(), 'personal-evolution-'))
 const statePath = join(directory, 'state.json')
 try {
   const human = agentWith('user', 'Please investigate this task.')
   const ctx = context(human)
-  const controller = new PersonalEvolutionController(ctx, statePath)
+  const controller = new PersonalEvolutionController(ctx, statePath, 3)
 
-  const rejected = await controller.propose(human, 'plugin-1', 'pkg-1')
-  assert.equal(rejected.status, 'trial')
+  const userRejected = await controller.propose(human, 'plugin-1', 'pkg-1')
   await assert.rejects(
-    controller.decide(agentWith('plugin', `accept ${rejected.id}`), rejected.id, 'accepted'),
+    controller.decide(agentWith('plugin', `accept ${userRejected.id}`), userRejected.id, 'accepted'),
     /user must explicitly accept/,
   )
+  human.session.events[1].data.content[0].text = `不要拒绝 ${userRejected.id}`
   await assert.rejects(
-    controller.decide(human, rejected.id, 'rejected'),
+    controller.decide(human, userRejected.id, 'rejected'),
     /user must explicitly reject/,
   )
-  human.session.events[1].data.content[0].text = `不要拒绝 ${rejected.id}`
-  await assert.rejects(
-    controller.decide(human, rejected.id, 'rejected'),
-    /user must explicitly reject/,
-  )
-  human.session.events[1].data.content[0].text = `请检查结果\n拒绝 ${rejected.id}`
-  const rejectedVerdict = await controller.decide(human, rejected.id, 'rejected')
-  assert.equal(rejectedVerdict.status, 'rejected')
-  assert.equal(rejectedVerdict.decisionReason, `拒绝 ${rejected.id}`)
+  human.session.events[1].data.content[0].text = `请检查结果\n拒绝 ${userRejected.id}`
+  const userRejectedVerdict = await controller.decide(human, userRejected.id, 'rejected')
+  assert.equal(userRejectedVerdict.decisionSource, 'user')
+  assert.equal(userRejectedVerdict.decisionReason, `拒绝 ${userRejected.id}`)
   assert.deepEqual(ctx.removed, ['plugin-1'])
   await assert.rejects(
     controller.propose(human, 'plugin-1', 'pkg-1'),
     /same implementation already exists/,
   )
 
-  const accepted = await controller.propose(human, 'plugin-2', 'pkg-2')
-  human.session.events[1].data.content[0].text = `keep ${accepted.id}`
-  const acceptedVerdict = await controller.decide(human, accepted.id, 'accepted')
-  assert.equal(acceptedVerdict.status, 'accepted')
+  const failed = await controller.propose(human, 'plugin-2', 'pkg-2')
+  const failedVerdict = await controller.screen(failed.id, screening({ beneficial: false }))
+  assert.equal(failedVerdict.status, 'rejected')
+  assert.equal(failedVerdict.decisionSource, 'agent')
+  assert.equal(failedVerdict.screening.outcome, 'rejected')
+  assert.deepEqual(ctx.removed, ['plugin-1', 'plugin-2'])
+
+  const safe = await controller.propose(human, 'plugin-3', 'pkg-3')
+  const observing = await controller.screen(safe.id, screening({ successfulTrials: 2 }))
+  assert.equal(observing.status, 'trial')
+  assert.equal(observing.screening.outcome, 'observing')
+  assert.equal(observing.decisionSource, undefined)
+  const safeVerdict = await controller.screen(safe.id, screening())
+  assert.equal(safeVerdict.status, 'accepted')
+  assert.equal(safeVerdict.decisionSource, 'agent')
+  assert.deepEqual(safeVerdict.screening.sourceRisks, [])
+
+  const risky = await controller.propose(human, 'plugin-4', 'pkg-4')
+  const recommendation = await controller.screen(risky.id, screening())
+  assert.equal(recommendation.status, 'recommended')
+  assert.equal(recommendation.decisionSource, undefined)
+  assert.deepEqual(recommendation.screening.sourceRisks, ['filesystem'])
+  human.session.events[1].data.content[0].text = `keep ${risky.id}`
+  const acceptedRecommendation = await controller.decide(human, risky.id, 'accepted')
+  assert.equal(acceptedRecommendation.status, 'accepted')
+  assert.equal(acceptedRecommendation.decisionSource, 'user')
 
   const stored = JSON.parse(await readFile(statePath, 'utf8'))
-  assert.deepEqual(stored.candidates.map(candidate => candidate.status), ['rejected', 'accepted'])
-  assert.equal(stored.candidates[0].decisionReason, `拒绝 ${rejected.id}`)
-  assert.equal(stored.candidates[1].decisionReason, `keep ${accepted.id}`)
+  assert.equal(stored.version, 1)
+  assert.deepEqual(
+    stored.candidates.map(candidate => candidate.status),
+    ['rejected', 'rejected', 'accepted', 'accepted'],
+  )
 
   const resumedAgent = agentWith('user')
   const resumedCtx = context(resumedAgent)
-  const resumed = new PersonalEvolutionController(resumedCtx, statePath)
+  const resumed = new PersonalEvolutionController(resumedCtx, statePath, 3)
   await resumed.restore(resumedAgent)
-  assert.equal(resumedCtx.definitions.length, 1)
-  assert.equal(resumedCtx.definitions[0].name, 'Accepted helper')
-  assert.equal(resumedCtx.definitions[0].code.host, 'return { name: "accepted-helper", apply() {} }')
-  assert.equal(resumedCtx.runs.length, 1)
-  assert.equal(resumedCtx.runs[0].mode, 'run')
+  assert.deepEqual(resumedCtx.definitions.map(item => item.name), ['Safe helper', 'Filesystem helper'])
+  assert.equal(resumedCtx.runs.length, 2)
+  assert.ok(resumedCtx.runs.every(item => item.mode === 'run'))
 
   const corruptPath = join(directory, 'corrupt.json')
   const corruptSource = 'return { name: "corrupt", apply() {} }'
   await writeFile(corruptPath, JSON.stringify({
-    version: 0,
+    version: 1,
     nextCandidate: 2,
     candidates: [{
       id: 'evo-1',
@@ -138,13 +180,19 @@ try {
       status: 'accepted',
       createdAt: 1,
       decidedAt: 2,
+      decisionSource: 'agent',
       decisionReason: 'Accepted before tampering.',
     }],
   }))
-  const corrupt = new PersonalEvolutionController(context(resumedAgent), corruptPath)
+  const corrupt = new PersonalEvolutionController(context(resumedAgent), corruptPath, 3)
   await assert.rejects(corrupt.list(), /candidate is malformed/)
 
-  console.log('PASS personal evolution controller')
+  const oldPath = join(directory, 'old.json')
+  await writeFile(oldPath, JSON.stringify({ version: 0, nextCandidate: 1, candidates: [] }))
+  const old = new PersonalEvolutionController(context(resumedAgent), oldPath, 3)
+  await assert.rejects(old.list(), /state is malformed/)
+
+  console.log('PASS two-level personal evolution controller')
 } finally {
   await rm(directory, { recursive: true, force: true })
 }

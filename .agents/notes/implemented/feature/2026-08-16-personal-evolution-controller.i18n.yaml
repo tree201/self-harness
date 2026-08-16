@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-16-personal-evolution-controller.md
-2026-08-16-personal-evolution-controller.md: 6a011876c9800e568ed67ceabc8716dae2fc6236
-2026-08-16-personal-evolution-controller.zh.md: c375e99aec3ff484b4b20cac62bffbcf4af20e47
+2026-08-16-personal-evolution-controller.md: 1bb00fa0697e54f157eb79f7c0611d5ad42a5380
+2026-08-16-personal-evolution-controller.zh.md: b9e6220c8dd764297088925ccbf50395492608dc

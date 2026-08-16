@@ -10,15 +10,19 @@ Dynamic Cordis Packages can create and run new Host components, but their defini
 
 ## Decision
 
-The opt-in personal evolution controller in `self-iteration-lab` separates three powers. The model creates and proposes a currently running Host-only dynamic Package, Cordis owns its runtime lifecycle, and the direct top-level user alone accepts or rejects it.
+The opt-in personal evolution controller in `self-iteration-lab` separates component creation, runtime ownership, automatic screening, and human review. The model creates and proposes a currently running Host-only dynamic Package, Cordis owns its runtime lifecycle, fixed controller policy determines automatic outcomes, and the direct top-level user reviews the remaining candidates.
 
-A verdict is valid only when the current user turn contains a complete command line that names the candidate, such as `accept evo-2` or `拒绝 evo-2`. The controller records that exact user-authored line; the model cannot provide the durable reason. Accepted source is stored in an owner-only JSON file with its SHA-256 hash and restored before the root Agent's next model step after restart. Rejection removes the live dynamic Plugin when available and retains the source hash so the same implementation cannot be proposed again.
+The model submits structured observations for function, benefit, novelty, reversibility, failures, successful trial count, side effects, declared risk, and concrete evidence. The controller also scans source for filesystem, network, process, credential, and dynamic-code indicators. Evidence below the configured trial threshold keeps the candidate under observation. A failed hard check rejects it. A candidate is accepted automatically only when it meets the trial threshold, is declared low risk, reports no side effects, and has no source risk indicator; every other passing candidate becomes a recommendation.
 
-The first version accepts only Host-only source. It does not promote Client code, modify Presets, infer verdicts from message feedback, or assign automatic fitness scores.
+A manual verdict is valid only when the current user turn contains a complete command line that names the candidate, such as `accept evo-2` or `拒绝 evo-2`. The controller records that exact user-authored line. Accepted source is stored in an owner-only version `1` JSON file with its SHA-256 hash and restored before the root Agent's next model step after restart. Rejection removes the live dynamic Plugin when available and retains the source hash so the same implementation cannot be proposed again. The version change rejects earlier files rather than interpreting missing screening fields.
+
+The first version accepts only Host-only source. It does not promote Client code, modify Presets, infer verdicts from message feedback, or independently verify model-submitted observations. Source indicators route candidates to review; they do not establish that code is safe.
 
 ## Alternatives considered
 
-**Let the model accept its own candidates.** This would give the component author durable survival authority and could turn an ordinary task request into an unintended acceptance.
+**Let the model choose both screening rules and outcomes.** This would give the component author durable survival authority. The implemented design accepts only the narrow outcome computed by fixed controller policy and routes every risk indicator to the user.
+
+**Require the user to review every candidate.** This preserves complete human authority but makes routine low-risk improvements consume the user's attention. Fixed screening removes failed candidates and automatically accepts only the narrow low-risk class.
 
 **Use aggregate hidden-test scores as the personal verdict.** Hidden tests are useful for bounded programming tasks, but they do not capture whether a component reduces friction in the user's real workflow.
 
@@ -28,6 +32,6 @@ The first version accepts only Host-only source. It does not promote Client code
 
 ## Consequences
 
-The user can test model-created components in real work and explicitly retain only useful ones across process restarts. Rejected implementations remain auditable and blocked from identical reproposal.
+The Agent removes failed candidates and preserves a narrow class of low-risk improvements without requiring a verdict for each one. The user reviews recommendations that carry declared side effects, elevated risk, or source risk indicators. Rejected implementations remain auditable and blocked from identical reproposal.
 
-Accepted source remains dynamic code with the permissions of the Cordis Host runner; persistence is not a security sandbox. The controller stores source locally, restores accepted components as new dynamic Plugin identities, and does not package or distribute them. A failed restore stops the root Agent before its next model request so missing accepted behavior is visible rather than silently skipped.
+Automatic screening still relies on model-submitted trial observations, so it reduces review volume rather than replacing trustworthy evaluation. Accepted source remains dynamic code with the permissions of the Cordis Host runner; persistence is not a security sandbox. The controller stores source locally, restores accepted components as new dynamic Plugin identities, and does not package or distribute them. A failed restore stops the root Agent before its next model request so missing accepted behavior is visible rather than silently skipped.

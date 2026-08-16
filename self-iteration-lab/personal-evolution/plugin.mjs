@@ -7,10 +7,21 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 export const name = 'personal-evolution'
 export const inject = ['agents', 'dynamicCordisRunner', 'systemPrompt', 'tools']
 
-const EMPTY_STATE = Object.freeze({ version: 0, nextCandidate: 1, candidates: [] })
+const EMPTY_STATE = Object.freeze({ version: 1, nextCandidate: 1, candidates: [] })
+const SOURCE_RISK_PATTERNS = [
+  ['credentials', /process\.env|credential|api[_-]?key|secret|token/iu],
+  ['filesystem', /node:fs|writeFile|appendFile|unlink|rename|chmod|mkdir|\brm\s*\(/u],
+  ['network', /node:(?:http|https|net|tls|dns|dgram)|\bfetch\s*\(|WebSocket/iu],
+  ['process', /node:child_process|\b(?:spawn|exec|fork)\s*\(/u],
+  ['dynamic-code', /\beval\s*\(|\bFunction\s*\(/u],
+]
 
 function sourceHash(source) {
   return createHash('sha256').update(source).digest('hex')
+}
+
+function sourceRiskIndicators(source) {
+  return SOURCE_RISK_PATTERNS.filter(([, pattern]) => pattern.test(source)).map(([name]) => name)
 }
 
 function candidateSnapshot(candidate) {
@@ -21,13 +32,33 @@ function candidateSnapshot(candidate) {
     status: candidate.status,
     sourceHash: candidate.sourceHash,
     createdAt: candidate.createdAt,
+    screening: candidate.screening,
     decidedAt: candidate.decidedAt,
+    decisionSource: candidate.decisionSource,
     decisionReason: candidate.decisionReason,
   }
 }
 
+function validScreening(screening, createdAt) {
+  return screening !== null && typeof screening === 'object'
+    && Number.isSafeInteger(screening.screenedAt) && screening.screenedAt >= createdAt
+    && Number.isSafeInteger(screening.successfulTrials) && screening.successfulTrials >= 0
+    && Number.isSafeInteger(screening.failedTrials) && screening.failedTrials >= 0
+    && typeof screening.functional === 'boolean'
+    && typeof screening.beneficial === 'boolean'
+    && typeof screening.novel === 'boolean'
+    && typeof screening.reversible === 'boolean'
+    && ['none', 'low', 'medium', 'high'].includes(screening.sideEffects)
+    && ['low', 'medium', 'high'].includes(screening.declaredRisk)
+    && typeof screening.evidence === 'string' && screening.evidence.trim().length > 0
+    && Array.isArray(screening.sourceRisks)
+    && screening.sourceRisks.every(item => typeof item === 'string')
+    && ['observing', 'accepted', 'recommended', 'rejected'].includes(screening.outcome)
+    && typeof screening.summary === 'string' && screening.summary.trim().length > 0
+}
+
 function validateState(value) {
-  if (value === null || typeof value !== 'object' || value.version !== 0
+  if (value === null || typeof value !== 'object' || value.version !== 1
     || !Number.isSafeInteger(value.nextCandidate) || value.nextCandidate < 1
     || !Array.isArray(value.candidates)) {
     throw new Error('personal evolution state is malformed')
@@ -35,6 +66,7 @@ function validateState(value) {
   const ids = new Set()
   const hashes = new Set()
   for (const candidate of value.candidates) {
+    const open = candidate?.status === 'trial' || candidate?.status === 'recommended'
     if (candidate === null || typeof candidate !== 'object'
       || typeof candidate.id !== 'string' || ids.has(candidate.id)
       || typeof candidate.name !== 'string' || candidate.name.length === 0
@@ -42,11 +74,18 @@ function validateState(value) {
       || typeof candidate.hostCode !== 'string' || candidate.hostCode.length === 0
       || typeof candidate.sourceHash !== 'string' || hashes.has(candidate.sourceHash)
       || candidate.sourceHash !== sourceHash(candidate.hostCode)
-      || !['trial', 'accepted', 'rejected'].includes(candidate.status)
+      || !['trial', 'recommended', 'accepted', 'rejected'].includes(candidate.status)
       || !Number.isSafeInteger(candidate.createdAt) || candidate.createdAt < 0
-      || (candidate.status === 'trial'
-        ? candidate.decidedAt !== undefined || candidate.decisionReason !== undefined
+      || (candidate.screening !== undefined && !validScreening(candidate.screening, candidate.createdAt))
+      || (candidate.status === 'trial' && candidate.screening !== undefined
+        && candidate.screening.outcome !== 'observing')
+      || (candidate.status === 'recommended' && candidate.screening?.outcome !== 'recommended')
+      || (candidate.decisionSource === 'agent' && candidate.screening?.outcome !== candidate.status)
+      || (open
+        ? candidate.decidedAt !== undefined || candidate.decisionSource !== undefined
+          || candidate.decisionReason !== undefined
         : !Number.isSafeInteger(candidate.decidedAt) || candidate.decidedAt < candidate.createdAt
+          || !['agent', 'user'].includes(candidate.decisionSource)
           || typeof candidate.decisionReason !== 'string'
           || candidate.decisionReason.trim().length === 0)) {
       throw new Error('personal evolution candidate is malformed')
@@ -107,9 +146,13 @@ function explicitVerdictLine(text, candidateId, decision) {
 }
 
 export class PersonalEvolutionController {
-  constructor(ctx, statePath) {
+  constructor(ctx, statePath, minimumSuccessfulTrials) {
+    if (!Number.isSafeInteger(minimumSuccessfulTrials) || minimumSuccessfulTrials < 1) {
+      throw new Error('minimumSuccessfulTrials must be a positive integer')
+    }
     this.ctx = ctx
     this.statePath = statePath
+    this.minimumSuccessfulTrials = minimumSuccessfulTrials
     this.statePromise = readState(statePath)
     this.tail = Promise.resolve()
     this.restorePromise = undefined
@@ -153,6 +196,62 @@ export class PersonalEvolutionController {
     })
   }
 
+  screen(candidateId, report) {
+    return this.enqueue(async (state) => {
+      const candidate = state.candidates.find(item => item.id === candidateId)
+      if (candidate === undefined) throw new Error(`unknown evolution candidate ${candidateId}`)
+      if (candidate.status !== 'trial') {
+        throw new Error(`evolution candidate ${candidateId} is already ${candidate.status}`)
+      }
+      const evidence = report.evidence.trim()
+      if (evidence.length === 0) throw new Error('screening evidence must contain non-whitespace text')
+      const sourceRisks = sourceRiskIndicators(candidate.hostCode)
+      const hardChecksPass = report.functional && report.beneficial && report.novel
+        && report.reversible && report.failedTrials === 0
+      const enoughEvidence = report.successfulTrials >= this.minimumSuccessfulTrials
+      let outcome
+      let summary
+      if (!hardChecksPass) {
+        outcome = 'rejected'
+        summary = 'automatic screening rejected the candidate because one or more hard checks failed'
+      } else if (!enoughEvidence) {
+        outcome = 'observing'
+        summary = `automatic screening needs at least ${this.minimumSuccessfulTrials} successful trials`
+      } else if (report.declaredRisk === 'low' && report.sideEffects === 'none'
+        && sourceRisks.length === 0) {
+        outcome = 'accepted'
+        summary = 'automatic screening accepted a low-risk candidate with sufficient trial evidence'
+      } else {
+        outcome = 'recommended'
+        summary = 'automatic screening passed the candidate to the user because risk or side effects require review'
+      }
+      candidate.screening = {
+        screenedAt: Date.now(),
+        successfulTrials: report.successfulTrials,
+        failedTrials: report.failedTrials,
+        functional: report.functional,
+        beneficial: report.beneficial,
+        novel: report.novel,
+        reversible: report.reversible,
+        sideEffects: report.sideEffects,
+        declaredRisk: report.declaredRisk,
+        evidence,
+        sourceRisks,
+        outcome,
+        summary,
+      }
+      candidate.status = outcome === 'observing' ? 'trial' : outcome
+      if (outcome === 'accepted' || outcome === 'rejected') {
+        candidate.decidedAt = candidate.screening.screenedAt
+        candidate.decisionSource = 'agent'
+        candidate.decisionReason = summary
+      }
+      await writeState(this.statePath, state)
+      if (outcome === 'rejected') await this.removeRuntime(candidate.id)
+      return candidateSnapshot(candidate)
+    })
+  }
+
   decide(agent, candidateId, decision) {
     const humanText = currentTurnHumanText(this.ctx, agent)
     const verdictLine = humanText === undefined
@@ -166,22 +265,24 @@ export class PersonalEvolutionController {
     return this.enqueue(async (state) => {
       const candidate = state.candidates.find(item => item.id === candidateId)
       if (candidate === undefined) throw new Error(`unknown evolution candidate ${candidateId}`)
-      if (candidate.status !== 'trial') {
+      if (!['trial', 'recommended'].includes(candidate.status)) {
         throw new Error(`evolution candidate ${candidateId} is already ${candidate.status}`)
       }
       candidate.status = decision
       candidate.decidedAt = Date.now()
+      candidate.decisionSource = 'user'
       candidate.decisionReason = verdictLine
       await writeState(this.statePath, state)
-      if (decision === 'rejected') {
-        const runtime = this.runtimeCandidates.get(candidate.id)
-        if (runtime !== undefined) {
-          await this.ctx.dynamicCordisRunner.undefine(runtime.agent, runtime.pluginId)
-          this.runtimeCandidates.delete(candidate.id)
-        }
-      }
+      if (decision === 'rejected') await this.removeRuntime(candidate.id)
       return candidateSnapshot(candidate)
     })
+  }
+
+  async removeRuntime(candidateId) {
+    const runtime = this.runtimeCandidates.get(candidateId)
+    if (runtime === undefined) return
+    await this.ctx.dynamicCordisRunner.undefine(runtime.agent, runtime.pluginId)
+    this.runtimeCandidates.delete(candidateId)
   }
 
   restore(agent) {
@@ -222,12 +323,13 @@ export class PersonalEvolutionController {
 
 export function apply(ctx, config = {}) {
   const statePath = resolve(config.stateFile ?? './.self-iteration/personal-evolution.json')
-  const controller = new PersonalEvolutionController(ctx, statePath)
+  const minimumSuccessfulTrials = config.minimumSuccessfulTrials ?? 3
+  const controller = new PersonalEvolutionController(ctx, statePath, minimumSuccessfulTrials)
 
   ctx.systemPrompt.section({
     name: 'personal-evolution',
     order: 116,
-    text: 'Use evolution_list before proposing a durable improvement. evolution_propose may register only a currently running Host-only Cordis Package. Only a direct user request can accept or reject a candidate. Rejected implementations must not be proposed again.',
+    text: 'Use evolution_list before proposing a durable improvement. Register only a currently running Host-only Cordis Package. Exercise each trial in real work, then call evolution_screen with concrete evidence. Failed hard checks are rejected automatically. Only low-risk candidates with no side effects or source risk indicators are accepted automatically; all others require a direct user verdict. Rejected implementations must not be proposed again.',
   })
 
   ctx.on('agent/pre-step', async ({ agent }, next) => {
@@ -258,8 +360,37 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'evolution_screen',
+    description: 'Submit structured trial evidence for one candidate. The controller applies fixed hard checks and source-risk detection: failed checks are rejected, safe low-risk candidates are accepted, and all other passing candidates are recommended for user review.',
+    parameters: {
+      candidate_id: { type: 'string', required: true, description: 'Exact trial candidate ID.' },
+      successful_trials: { type: 'integer', required: true, minimum: 0 },
+      failed_trials: { type: 'integer', required: true, minimum: 0 },
+      functional: { type: 'boolean', required: true },
+      beneficial: { type: 'boolean', required: true },
+      novel: { type: 'boolean', required: true },
+      reversible: { type: 'boolean', required: true },
+      side_effects: { type: 'string', required: true, enum: ['none', 'low', 'medium', 'high'] },
+      declared_risk: { type: 'string', required: true, enum: ['low', 'medium', 'high'] },
+      evidence: { type: 'string', required: true, description: 'Concrete trial observations without hidden user data.' },
+    },
+    output: { schema: { type: 'json' } },
+    execute: args => controller.screen(args.candidate_id, {
+      successfulTrials: args.successful_trials,
+      failedTrials: args.failed_trials,
+      functional: args.functional,
+      beneficial: args.beneficial,
+      novel: args.novel,
+      reversible: args.reversible,
+      sideEffects: args.side_effects,
+      declaredRisk: args.declared_risk,
+      evidence: args.evidence,
+    }),
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'evolution_decide',
-    description: 'Accept or reject one trial candidate only when the direct user writes a complete verdict command line. The controller records that user-authored command. Accepted Host components restore after restart; rejected runtime components are removed and their implementation remains blocked from reproposal.',
+    description: 'Accept or reject one trial or recommended candidate only when the direct user writes a complete verdict command line. The controller records that user-authored command. Accepted Host components restore after restart; rejected runtime components are removed and their implementation remains blocked from reproposal.',
     parameters: {
       candidate_id: { type: 'string', required: true, description: 'Exact candidate ID returned by evolution_list or evolution_propose.' },
       decision: { type: 'string', required: true, enum: ['accepted', 'rejected'] },
